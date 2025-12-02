@@ -1,13 +1,18 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { AlertTriangle, Shield, Globe, Clock } from 'lucide-react';
+import { backendApi } from '../lib/backendApi';
 
 interface ThreatData {
   id: string;
-  url: string;
-  risk_level: string;
-  indicators: string[];
-  created_at: string;
+  url?: string;
+  type: string;
+  severity: string;
+  source?: string;
+  description?: string;
+  indicators?: string[];
+  timestamp?: string;
+  created_at?: string;
 }
 
 const LiveThreatFeed: React.FC = () => {
@@ -17,15 +22,10 @@ const LiveThreatFeed: React.FC = () => {
   useEffect(() => {
     const fetchRecentThreats = async () => {
       try {
-        const { data, error } = await supabase
-          .from('scan_reports')
-          .select('id, url, risk_level, indicators, created_at')
-          .in('risk_level', ['high', 'medium'])
-          .order('created_at', { ascending: false })
-          .limit(10);
-
-        if (error) throw error;
-        setThreats(data || []);
+        const response = await backendApi.getLiveThreats(10);
+        if (response.data) {
+          setThreats(response.data);
+        }
       } catch (error) {
         console.error('Error fetching threats:', error);
       }
@@ -33,43 +33,39 @@ const LiveThreatFeed: React.FC = () => {
 
     fetchRecentThreats();
 
-    // Subscribe to real-time threat updates
-    const channel = supabase
-      .channel('threat_feed')
-      .on(
-        'postgres_changes',
-        {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'scan_reports',
-        },
-        (payload) => {
-          const newThreat = payload.new as ThreatData;
-          if (newThreat.risk_level === 'high' || newThreat.risk_level === 'medium') {
-            setThreats(prev => [newThreat, ...prev.slice(0, 9)]);
-          }
-        }
-      )
-      .subscribe();
+    // Subscribe to real-time threat updates via WebSocket
+    const unsubscribe = backendApi.subscribeToChannel('threat_detected', (data) => {
+      if (data.data) {
+        setThreats(prev => [data.data, ...prev.slice(0, 9)]);
+      }
+    });
+
+    // Poll every 30 seconds as backup
+    const interval = setInterval(fetchRecentThreats, 30000);
 
     return () => {
-      supabase.removeChannel(channel);
+      clearInterval(interval);
+      unsubscribe();
     };
   }, []);
 
-  const getRiskColor = (risk: string) => {
-    switch (risk) {
+  const getRiskColor = (severity: string) => {
+    switch (severity.toLowerCase()) {
+      case 'critical':
       case 'high':
         return 'text-red-600 bg-red-100 dark:bg-red-900/20';
       case 'medium':
         return 'text-yellow-600 bg-yellow-100 dark:bg-yellow-900/20';
+      case 'low':
+        return 'text-blue-600 bg-blue-100 dark:bg-blue-900/20';
       default:
         return 'text-gray-600 bg-gray-100 dark:bg-gray-900/20';
     }
   };
 
-  const getRiskIcon = (risk: string) => {
-    switch (risk) {
+  const getRiskIcon = (severity: string) => {
+    switch (severity.toLowerCase()) {
+      case 'critical':
       case 'high':
         return <AlertTriangle className="h-4 w-4" />;
       case 'medium':
@@ -118,37 +114,24 @@ const LiveThreatFeed: React.FC = () => {
               <div className="flex items-start justify-between">
                 <div className="flex-1">
                   <div className="flex items-center space-x-2 mb-2">
-                    <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${getRiskColor(threat.risk_level)}`}>
-                      {getRiskIcon(threat.risk_level)}
-                      <span className="ml-1 capitalize">{threat.risk_level} Risk</span>
+                    <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${getRiskColor(threat.severity)}`}>
+                      {getRiskIcon(threat.severity)}
+                      <span className="ml-1 capitalize">{threat.severity} Risk</span>
                     </span>
                     <div className="flex items-center text-xs text-gray-500 dark:text-gray-400">
                       <Clock className="h-3 w-3 mr-1" />
-                      {new Date(threat.created_at).toLocaleTimeString()}
+                      {new Date(threat.timestamp || threat.created_at || Date.now()).toLocaleTimeString()}
                     </div>
                   </div>
                   
                   <p className="text-sm font-medium text-gray-900 dark:text-white break-all mb-2">
-                    {threat.url || 'Unknown URL'}
+                    {threat.description || threat.type || 'Threat detected'}
                   </p>
                   
-                  {threat.indicators && threat.indicators.length > 0 && (
-                    <div className="text-xs text-gray-600 dark:text-gray-400">
-                      <span className="font-medium">Indicators:</span>
-                      <ul className="mt-1 space-y-1">
-                        {threat.indicators.slice(0, 2).map((indicator, i) => (
-                          <li key={i} className="flex items-center">
-                            <div className="w-1 h-1 bg-gray-400 rounded-full mr-2" />
-                            {indicator}
-                          </li>
-                        ))}
-                        {threat.indicators.length > 2 && (
-                          <li className="text-gray-500">
-                            +{threat.indicators.length - 2} more
-                          </li>
-                        )}
-                      </ul>
-                    </div>
+                  {threat.source && (
+                    <p className="text-xs text-gray-600 dark:text-gray-400">
+                      Source: {threat.source}
+                    </p>
                   )}
                 </div>
               </div>
