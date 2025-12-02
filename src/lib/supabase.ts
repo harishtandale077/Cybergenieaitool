@@ -9,10 +9,19 @@ interface SupabaseChannel {
 
 interface SupabaseQueryBuilder {
   select: (columns?: string) => SupabaseQueryBuilder;
+  insert: (data: any) => SupabaseQueryBuilder;
+  update: (data: any) => SupabaseQueryBuilder;
+  delete: () => SupabaseQueryBuilder;
   eq: (column: string, value: any) => SupabaseQueryBuilder;
+  neq: (column: string, value: any) => SupabaseQueryBuilder;
+  gt: (column: string, value: any) => SupabaseQueryBuilder;
+  gte: (column: string, value: any) => SupabaseQueryBuilder;
+  lt: (column: string, value: any) => SupabaseQueryBuilder;
+  lte: (column: string, value: any) => SupabaseQueryBuilder;
   order: (column: string, options?: any) => SupabaseQueryBuilder;
   limit: (count: number) => SupabaseQueryBuilder;
   single: () => Promise<{ data: any; error: any }>;
+  maybeSingle: () => Promise<{ data: any; error: any }>;
   then: (resolve: (value: { data: any; error: any; count?: number }) => void) => Promise<any>;
 }
 
