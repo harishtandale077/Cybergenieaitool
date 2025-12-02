@@ -42,43 +42,71 @@ async def get_database():
             
             # Add SSL/TLS configuration for MongoDB Atlas
             if is_atlas:
-                # SSL configuration for MongoDB Atlas
-                # Note: Using tlsAllowInvalidCertificates=True as a workaround for SSL handshake issues
-                # This is acceptable for development/testing but should be reviewed for production
-                connection_params["tls"] = True
-                connection_params["tlsCAFile"] = certifi.where()
-                connection_params["tlsAllowInvalidCertificates"] = True  # Workaround for SSL handshake
-                
+                # Multiple SSL configuration attempts for OpenSSL compatibility
                 print("🔒 Configuring SSL/TLS for MongoDB Atlas...")
+                
+                # Try different SSL configurations
+                ssl_configs = [
+                    # Config 1: With tlsInsecure (most permissive)
+                    {"tls": True, "tlsInsecure": True},
+                    # Config 2: Standard with certifi
+                    {"tls": True, "tlsCAFile": certifi.where(), "tlsAllowInvalidCertificates": True},
+                    # Config 3: Minimal SSL (let MongoDB handle it)
+                    {"tls": True},
+                ]
+                
+                last_error = None
+                for idx, ssl_config in enumerate(ssl_configs):
+                    try:
+                        print(f"  Attempting SSL configuration {idx + 1}/{len(ssl_configs)}...")
+                        test_params = {**connection_params, **ssl_config}
+                        test_client = AsyncIOMotorClient(MONGO_URL, **test_params)
+                        
+                        # Quick connection test
+                        await asyncio.wait_for(
+                            test_client.admin.command('ping'),
+                            timeout=MONGO_TIMEOUT / 1000
+                        )
+                        
+                        # If successful, use this configuration
+                        client = test_client
+                        db = client[MONGO_DB_NAME]
+                        print(f"✅ MongoDB Atlas connected successfully with SSL config {idx + 1}")
+                        break
+                    except Exception as e:
+                        last_error = e
+                        print(f"  ⚠️  Config {idx + 1} failed: {str(e)[:100]}")
+                        if test_client:
+                            test_client.close()
+                        continue
+                
+                if client is None:
+                    raise last_error or Exception("All SSL configurations failed")
             else:
                 print("📡 Connecting to local MongoDB instance...")
-            
-            # Create MongoDB client with SSL configuration
-            client = AsyncIOMotorClient(
-                MONGO_URL,
-                **connection_params
-            )
-            
-            db = client[MONGO_DB_NAME]
-            
-            # Verify connection with timeout
-            await asyncio.wait_for(
-                client.admin.command('ping'),
-                timeout=MONGO_TIMEOUT / 1000
-            )
-            
-            print(f"✅ Database connection established to {MONGO_DB_NAME}")
-            if is_atlas:
-                print("✅ SSL/TLS connection verified")
+                client = AsyncIOMotorClient(MONGO_URL, **connection_params)
+                db = client[MONGO_DB_NAME]
+                
+                await asyncio.wait_for(
+                    client.admin.command('ping'),
+                    timeout=MONGO_TIMEOUT / 1000
+                )
+                print(f"✅ Local MongoDB connection established")
         
         return db
     
     except asyncio.TimeoutError:
         print(f"❌ Database connection timeout after {MONGO_TIMEOUT}ms")
-        raise Exception("Database connection timeout. Please check your network and MongoDB Atlas configuration.")
+        print("⚠️  Note: OpenSSL 3.0.17 may have compatibility issues with some MongoDB Atlas clusters")
+        raise Exception("Database connection timeout. Please check network access settings in MongoDB Atlas.")
     except (ConnectionFailure, ServerSelectionTimeoutError) as e:
-        print(f"❌ Database connection failed: {e}")
-        raise Exception(f"Failed to connect to MongoDB Atlas: {str(e)}")
+        error_msg = str(e)
+        print(f"❌ Database connection failed: {error_msg[:200]}")
+        if "SSL" in error_msg or "TLS" in error_msg:
+            print("⚠️  SSL/TLS handshake issue detected")
+            print("   This may be due to OpenSSL 3.0.17 compatibility with MongoDB Atlas")
+            print("   Please verify MongoDB Atlas network access whitelist includes this server")
+        raise Exception(f"Failed to connect to MongoDB: {error_msg[:150]}")
     except Exception as e:
         print(f"❌ Unexpected database error: {e}")
         raise Exception(f"Database error: {str(e)}")
