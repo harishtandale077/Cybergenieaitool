@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import { useSelector } from 'react-redux';
 import { AlertTriangle, CheckCircle, XCircle, Clock, Bell } from 'lucide-react';
 import { RootState } from '../store/store';
-import { supabase } from '../lib/supabase';
 
 interface Alert {
   id: string;

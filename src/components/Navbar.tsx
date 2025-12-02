@@ -24,7 +24,6 @@ import {
   Briefcase
 } from 'lucide-react';
 import { RootState } from '../store/store';
-import { supabase } from '../lib/supabase';
 import { setUser } from '../store/slices/authSlice';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useRealTimeAPI } from '../hooks/useRealTimeAPI';

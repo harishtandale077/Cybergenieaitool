@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Shield, AlertTriangle, TrendingUp, Users } from 'lucide-react';
-import { supabase } from '../lib/supabase';
 
 interface StatsData {
   totalScans: number;

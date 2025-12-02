@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Shield, Globe, AlertTriangle, TrendingUp, Database, Zap } from 'lucide-react';
-import { supabase } from '../lib/supabase';
 
 interface ThreatData {
   id: string;

@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Activity, Wifi, Shield, AlertTriangle, Users, Globe, Zap, Eye } from 'lucide-react';
-import { supabase } from '../lib/supabase';
 
 interface RealTimeMetrics {
   activeConnections: number;
