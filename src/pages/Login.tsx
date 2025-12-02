@@ -1,9 +1,16 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useDispatch } from 'react-redux';
 import { Shield, Mail, Lock, AlertTriangle } from 'lucide-react';
 import { backendApi } from '../lib/backendApi';
 import { setUser, setError } from '../store/slices/authSlice';
+
+// Google Sign-In Script
+declare global {
+  interface Window {
+    google: any;
+  }
+}
 
 const Login = () => {
   const navigate = useNavigate();
@@ -14,6 +21,7 @@ const Login = () => {
   const [fullName, setFullName] = useState('');
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [googleLoading, setGoogleLoading] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
