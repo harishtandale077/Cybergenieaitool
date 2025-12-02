@@ -36,27 +36,37 @@ background_tasks_running = True
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Application lifespan manager"""
+    """Application lifespan manager with graceful database fallback"""
     # Startup
     print("🚀 Starting CyberGenie Backend...")
     
+    threat_task = None
+    stats_task = None
+    gmail_task = None
+    
     try:
-        # Initialize database
-        await init_db()
+        # Try to initialize database with fallback
+        try:
+            await init_db()
+            print("✅ Database initialized successfully")
+        except Exception as db_error:
+            print(f"⚠️  Database initialization failed: {str(db_error)[:150]}")
+            print("⚠️  Application will start in limited mode without database")
+            print("⚠️  Note: This may be due to OpenSSL 3.0.17 compatibility issues with MongoDB Atlas")
         
         # Start background tasks
         threat_task = asyncio.create_task(simulate_threat_detection())
         stats_task = asyncio.create_task(update_stats_periodically())
         gmail_task = asyncio.create_task(gmail_monitor.start_monitoring())
         
-        print("✅ Backend started successfully")
+        print("✅ Backend started successfully (check database status at /api/health)")
         
         yield
         
     except Exception as e:
         print(f"❌ Error during startup: {e}")
         traceback.print_exc()
-        raise
+        # Don't raise - allow app to start even with errors
     
     finally:
         # Shutdown
@@ -65,18 +75,27 @@ async def lifespan(app: FastAPI):
         background_tasks_running = False
         
         # Stop Gmail monitoring
-        gmail_monitor.stop_monitoring()
+        try:
+            gmail_monitor.stop_monitoring()
+        except:
+            pass
         
         # Cancel background tasks
         try:
-            threat_task.cancel()
-            stats_task.cancel()
-            gmail_task.cancel()
+            if threat_task:
+                threat_task.cancel()
+            if stats_task:
+                stats_task.cancel()
+            if gmail_task:
+                gmail_task.cancel()
         except:
             pass
         
         # Close database
-        await close_db()
+        try:
+            await close_db()
+        except:
+            pass
         print("✅ Shutdown complete")
 
 app = FastAPI(
