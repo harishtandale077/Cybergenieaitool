@@ -22,7 +22,8 @@ class BackendApiClient {
     return localStorage.getItem('auth_token');
   }
 
-  private async request<T>(
+  // Make request method public for use in components
+  async request<T>(
     endpoint: string,
     options: RequestInit = {}
   ): Promise<ApiResponse<T>> {
