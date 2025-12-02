@@ -14,7 +14,7 @@ from dotenv import load_dotenv
 import traceback
 
 # Import routers
-from routers import stats, threats, scanning, auth, analytics, alerts, gmail, phishing_reports, email_scans
+from routers import stats, threats, scanning, auth, analytics, alerts, gmail, phishing_reports, email_scans, auth_enhanced
 from database import get_database, init_db, close_db, health_check
 from websocket_manager import WebSocketManager
 from services.gmail_monitor import gmail_monitor
