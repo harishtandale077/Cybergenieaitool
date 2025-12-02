@@ -175,3 +175,111 @@ async def get_me(current_user: dict = Depends(get_current_user)):
 async def logout(current_user: dict = Depends(get_current_user)):
     """User logout (client should delete token)"""
     return {"message": "Logged out successfully"}
+
+# ===== GOOGLE OAUTH ENDPOINTS =====
+
+@router.get("/google/login")
+async def google_login():
+    """Initiate Google OAuth login"""
+    if not GOOGLE_CLIENT_ID:
+        raise HTTPException(status_code=501, detail="Google OAuth not configured")
+    
+    # Generate state for CSRF protection
+    state = secrets.token_urlsafe(32)
+    
+    # Store state in database (expires in 10 minutes)
+    db = await get_database()
+    await db.oauth_states.insert_one({
+        "state": state,
+        "created_at": datetime.utcnow().isoformat(),
+        "expires_at": (datetime.utcnow() + timedelta(minutes=10)).isoformat()
+    })
+    
+    # Build Google OAuth URL
+    google_oauth_url = (
+        "https://accounts.google.com/o/oauth2/v2/auth?"
+        f"client_id={GOOGLE_CLIENT_ID}&"
+        f"redirect_uri={GOOGLE_REDIRECT_URI}&"
+        "response_type=code&"
+        "scope=openid email profile&"
+        f"state={state}&"
+        "access_type=offline&"
+        "prompt=consent"
+    )
+    
+    return {"url": google_oauth_url, "state": state}
+
+@router.post("/google/verify")
+async def google_verify(token_data: dict):
+    """Verify Google ID token and authenticate user"""
+    try:
+        if not GOOGLE_CLIENT_ID:
+            raise HTTPException(status_code=501, detail="Google OAuth not configured")
+        
+        id_token_str = token_data.get("credential") or token_data.get("id_token")
+        if not id_token_str:
+            raise HTTPException(status_code=400, detail="No credential provided")
+        
+        # Verify the token with Google
+        idinfo = id_token.verify_oauth2_token(
+            id_token_str, 
+            requests.Request(), 
+            GOOGLE_CLIENT_ID
+        )
+        
+        # Token is valid, get user info
+        email = idinfo.get("email")
+        name = idinfo.get("name")
+        google_id = idinfo.get("sub")
+        
+        if not email:
+            raise HTTPException(status_code=400, detail="Email not provided by Google")
+        
+        # Check if user exists
+        db = await get_database()
+        user = await db.users.find_one({"email": email})
+        
+        if user:
+            # User exists, update last login
+            await db.users.update_one(
+                {"email": email},
+                {"$set": {"last_login": datetime.utcnow().isoformat()}}
+            )
+            user_id = user["id"]
+        else:
+            # Create new user
+            user_id = str(uuid.uuid4())
+            new_user = {
+                "id": user_id,
+                "email": email,
+                "full_name": name,
+                "google_id": google_id,
+                "auth_provider": "google",
+                "created_at": datetime.utcnow().isoformat(),
+                "last_login": datetime.utcnow().isoformat(),
+                "is_active": True
+            }
+            await db.users.insert_one(new_user)
+            user = new_user
+        
+        # Create access token
+        access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+        access_token = create_access_token(
+            data={"sub": user_id}, expires_delta=access_token_expires
+        )
+        
+        # Remove sensitive data
+        user.pop('_id', None)
+        user.pop('password', None)
+        
+        return {
+            "access_token": access_token,
+            "token_type": "bearer",
+            "user": user
+        }
+    
+    except ValueError as e:
+        # Token verification failed
+        raise HTTPException(status_code=401, detail=f"Invalid token: {str(e)}")
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
