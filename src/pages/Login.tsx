@@ -151,6 +151,25 @@ const Login = () => {
           </div>
         )}
 
+        {/* Google Sign-In Button */}
+        <div className="mt-8">
+          <div id="googleSignInButton" className="flex justify-center"></div>
+          {googleLoading && (
+            <div className="flex justify-center mt-2">
+              <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-indigo-600" />
+            </div>
+          )}
+        </div>
+
+        <div className="mt-6 relative">
+          <div className="absolute inset-0 flex items-center">
+            <div className="w-full border-t border-gray-300 dark:border-gray-600"></div>
+          </div>
+          <div className="relative flex justify-center text-sm">
+            <span className="px-2 bg-gray-50 dark:bg-gray-900 text-gray-500">Or continue with email</span>
+          </div>
+        </div>
+
         <form className="mt-8 space-y-6" onSubmit={handleSubmit}>
           <div className="rounded-md shadow-sm space-y-4">
             {isSignUp && (
