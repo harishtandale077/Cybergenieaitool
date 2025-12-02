@@ -23,6 +23,68 @@ const Login = () => {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [googleLoading, setGoogleLoading] = useState(false);
 
+  useEffect(() => {
+    // Load Google Sign-In script
+    const script = document.createElement('script');
+    script.src = 'https://accounts.google.com/gsi/client';
+    script.async = true;
+    script.defer = true;
+    document.body.appendChild(script);
+
+    script.onload = () => {
+      if (window.google) {
+        window.google.accounts.id.initialize({
+          client_id: '831669047928-oh9fngqr497dacq5neigahghl78cikh9.apps.googleusercontent.com', // Using the Google Client ID from .env
+          callback: handleGoogleCallback,
+        });
+        
+        // Render the button
+        window.google.accounts.id.renderButton(
+          document.getElementById('googleSignInButton'),
+          { 
+            theme: 'outline', 
+            size: 'large',
+            width: '100%',
+            text: 'continue_with'
+          }
+        );
+      }
+    };
+
+    return () => {
+      document.body.removeChild(script);
+    };
+  }, []);
+
+  const handleGoogleCallback = async (response: any) => {
+    setGoogleLoading(true);
+    setErrorMessage(null);
+
+    try {
+      const result = await backendApi.request('/auth/google/verify', {
+        method: 'POST',
+        body: JSON.stringify({ credential: response.credential }),
+      });
+
+      if (result.error) {
+        setErrorMessage(result.error);
+        dispatch(setError(result.error));
+        return;
+      }
+
+      if (result.data?.user) {
+        dispatch(setUser(result.data.user));
+        navigate('/dashboard');
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Google sign-in failed';
+      setErrorMessage(message);
+      dispatch(setError(message));
+    } finally {
+      setGoogleLoading(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
