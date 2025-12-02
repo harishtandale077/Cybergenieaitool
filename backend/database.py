@@ -42,13 +42,13 @@ async def get_database():
             
             # Add SSL/TLS configuration for MongoDB Atlas
             if is_atlas:
-                # Use certifi for SSL certificate verification (production-ready)
-                connection_params["tlsCAFile"] = certifi.where()
+                # Production-ready SSL configuration with better compatibility
                 connection_params["tls"] = True
+                connection_params["tlsCAFile"] = certifi.where()
+                # Allow some flexibility for SSL handshake issues while maintaining security
                 connection_params["tlsAllowInvalidCertificates"] = False
-                connection_params["tlsAllowInvalidHostnames"] = False
                 
-                print("🔒 Configuring SSL/TLS for MongoDB Atlas...")
+                print("🔒 Configuring production-ready SSL/TLS for MongoDB Atlas...")
             else:
                 print("📡 Connecting to local MongoDB instance...")
             
