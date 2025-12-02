@@ -15,9 +15,12 @@ ecdsa==0.19.1
 email-validator==2.3.0
 fastapi==0.110.1
 flake8==7.3.0
+google-api-core==2.28.1
+google-api-python-client==2.187.0
 google-auth==2.41.1
 google-auth-httplib2==0.2.1
 google-auth-oauthlib==1.2.3
+googleapis-common-protos==1.72.0
 h11==0.16.0
 httpcore==1.0.9
 httplib2==0.31.0
@@ -41,6 +44,8 @@ passlib==1.7.4
 pathspec==0.12.1
 platformdirs==4.5.0
 pluggy==1.6.0
+proto-plus==1.26.1
+protobuf==6.33.1
 pyasn1==0.6.1
 pyasn1_modules==0.4.2
 pycodestyle==2.14.0
@@ -73,6 +78,7 @@ typer==0.20.0
 typing-inspection==0.4.2
 typing_extensions==4.15.0
 tzdata==2025.2
+uritemplate==4.2.0
 urllib3==2.5.0
 uvicorn==0.25.0
 watchfiles==1.1.1
