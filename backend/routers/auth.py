@@ -133,23 +133,80 @@ async def register(user_data: UserRegister):
 
 @router.post("/login", response_model=Token)
 async def login(credentials: UserLogin):
-    """User login"""
+    """User login with enhanced security"""
     try:
         db = await get_database()
         
         # Find user
         user = await db.users.find_one({"email": credentials.email})
+        
+        # Check if account is locked
+        if user:
+            locked_until = user.get("locked_until")
+            if locked_until and datetime.fromisoformat(locked_until) > datetime.utcnow():
+                raise HTTPException(
+                    status_code=403,
+                    detail="Account is locked due to multiple failed login attempts. Please try again later."
+                )
+        
+        # Verify credentials
         if not user or not verify_password(credentials.password, user["password"]):
+            # Record failed login attempt
+            if user:
+                failed_attempts = user.get("failed_login_attempts", 0) + 1
+                update_data = {
+                    "failed_login_attempts": failed_attempts,
+                    "last_failed_login": datetime.utcnow().isoformat()
+                }
+                
+                # Lock account if max attempts reached
+                if failed_attempts >= 5:
+                    update_data["locked_until"] = (
+                        datetime.utcnow() + timedelta(minutes=30)
+                    ).isoformat()
+                
+                await db.users.update_one(
+                    {"email": credentials.email},
+                    {"$set": update_data}
+                )
+            
             raise HTTPException(
                 status_code=401,
                 detail="Incorrect email or password"
             )
         
-        # Create access token
+        # Reset failed login attempts on successful login
+        await db.users.update_one(
+            {"email": credentials.email},
+            {
+                "$set": {
+                    "failed_login_attempts": 0,
+                    "locked_until": None,
+                    "last_login": datetime.utcnow().isoformat()
+                }
+            }
+        )
+        
+        # Create access and refresh tokens
         access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
         access_token = create_access_token(
-            data={"sub": user["id"]}, expires_delta=access_token_expires
+            data={"sub": user["id"], "type": "access"}, expires_delta=access_token_expires
         )
+        
+        refresh_token = create_access_token(
+            data={"sub": user["id"], "type": "refresh"}, 
+            expires_delta=timedelta(days=7)
+        )
+        
+        # Create session record
+        session_id = str(uuid.uuid4())
+        await db.user_sessions.insert_one({
+            "session_id": session_id,
+            "user_id": user["id"],
+            "created_at": datetime.utcnow().isoformat(),
+            "last_active": datetime.utcnow().isoformat(),
+            "is_active": True
+        })
         
         # Remove sensitive data
         user.pop('password')
@@ -158,7 +215,9 @@ async def login(credentials: UserLogin):
         return {
             "access_token": access_token,
             "token_type": "bearer",
-            "user": user
+            "user": user,
+            "refresh_token": refresh_token,
+            "session_id": session_id
         }
     
     except HTTPException:
