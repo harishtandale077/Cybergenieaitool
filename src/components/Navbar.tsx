@@ -28,6 +28,7 @@ import { setUser } from '../store/slices/authSlice';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useRealTimeAPI } from '../hooks/useRealTimeAPI';
 import { useTheme } from '../contexts/ThemeContext';
+import { backendApi } from '../lib/backendApi';
 
 interface DropdownItem {
   label: string;
