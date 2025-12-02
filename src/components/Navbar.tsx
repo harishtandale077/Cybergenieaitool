@@ -61,8 +61,13 @@ const Navbar = () => {
   }, []);
 
   const handleLogout = async () => {
-    await supabase.auth.signOut();
-    dispatch(setUser(null));
+    try {
+      await backendApi.logout();
+    } catch (error) {
+      console.error('Logout error:', error);
+    } finally {
+      dispatch(setUser(null));
+    }
   };
 
   const navItems = {
