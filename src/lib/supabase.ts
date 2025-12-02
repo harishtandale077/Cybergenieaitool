@@ -42,10 +42,19 @@ const createMockSupabase = (): SupabaseClient => {
 
   const mockQueryBuilder: any = {
     select: () => mockQueryBuilder,
+    insert: () => mockQueryBuilder,
+    update: () => mockQueryBuilder,
+    delete: () => mockQueryBuilder,
     eq: () => mockQueryBuilder,
+    neq: () => mockQueryBuilder,
+    gt: () => mockQueryBuilder,
+    gte: () => mockQueryBuilder,
+    lt: () => mockQueryBuilder,
+    lte: () => mockQueryBuilder,
     order: () => mockQueryBuilder,
     limit: () => mockQueryBuilder,
     single: async () => ({ data: null, error: null }),
+    maybeSingle: async () => ({ data: null, error: null }),
     then: async (resolve: any) => resolve({ data: [], error: null, count: 0 }),
   };
 
