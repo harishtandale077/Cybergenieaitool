@@ -1,122 +1,90 @@
-import { useEffect, useState } from 'react';
-import { useSelector } from 'react-redux';
-import { supabase } from '../lib/supabase';
-import { RootState } from '../store/store';
+import { useState, useEffect } from 'react';
+import { backendApi } from '../lib/backendApi';
 
-export interface RealTimeAlert {
+export interface Alert {
   id: string;
   type: string;
-  severity: 'low' | 'medium' | 'high' | 'critical';
+  severity: string;
   message: string;
-  data: Record<string, any>;
+  data?: any;
   acknowledged: boolean;
   created_at: string;
+  acknowledged_at?: string;
 }
 
 export const useRealTimeAlerts = () => {
-  const [alerts, setAlerts] = useState<RealTimeAlert[]>([]);
+  const [alerts, setAlerts] = useState<Alert[]>([]);
   const [loading, setLoading] = useState(true);
-  const user = useSelector((state: RootState) => state.auth.user);
+  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!user) return;
-
-    const fetchAlerts = async () => {
-      try {
-        const { data, error } = await supabase
-          .from('real_time_alerts')
-          .select('*')
-          .eq('user_id', user.id)
-          .eq('acknowledged', false)
-          .order('created_at', { ascending: false })
-          .limit(10);
-
-        if (error) throw error;
-        setAlerts(data || []);
-      } catch (error) {
-        console.error('Error fetching alerts:', error);
-      } finally {
-        setLoading(false);
+  const fetchAlerts = async () => {
+    try {
+      const response = await backendApi.getAlerts(false, 50);
+      if (response.data) {
+        setAlerts(response.data);
       }
-    };
-
-    fetchAlerts();
-
-    // Subscribe to real-time updates
-    const channel = supabase
-      .channel('real_time_alerts')
-      .on(
-        'postgres_changes',
-        {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'real_time_alerts',
-          filter: `user_id=eq.${user.id}`,
-        },
-        (payload) => {
-          setAlerts(prev => [payload.new as RealTimeAlert, ...prev]);
-        }
-      )
-      .on(
-        'postgres_changes',
-        {
-          event: 'UPDATE',
-          schema: 'public',
-          table: 'real_time_alerts',
-          filter: `user_id=eq.${user.id}`,
-        },
-        (payload) => {
-          setAlerts(prev => 
-            prev.map(alert => 
-              alert.id === payload.new.id ? payload.new as RealTimeAlert : alert
-            )
-          );
-        }
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [user]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to fetch alerts');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const acknowledgeAlert = async (alertId: string) => {
     try {
-      const { error } = await supabase
-        .from('real_time_alerts')
-        .update({ acknowledged: true })
-        .eq('id', alertId);
-
-      if (error) throw error;
-
-      setAlerts(prev => prev.filter(alert => alert.id !== alertId));
-    } catch (error) {
-      console.error('Error acknowledging alert:', error);
+      await backendApi.acknowledgeAlert(alertId);
+      setAlerts(prev => prev.map(alert => 
+        alert.id === alertId ? { ...alert, acknowledged: true } : alert
+      ));
+    } catch (err) {
+      console.error('Error acknowledging alert:', err);
     }
   };
 
   const acknowledgeAll = async () => {
-    if (!user) return;
-
     try {
-      const { error } = await supabase
-        .from('real_time_alerts')
-        .update({ acknowledged: true })
-        .eq('user_id', user.id)
-        .eq('acknowledged', false);
-
-      if (error) throw error;
-
-      setAlerts([]);
-    } catch (error) {
-      console.error('Error acknowledging all alerts:', error);
+      await backendApi.acknowledgeAllAlerts();
+      setAlerts(prev => prev.map(alert => ({ ...alert, acknowledged: true })));
+    } catch (err) {
+      console.error('Error acknowledging all alerts:', err);
     }
   };
+
+  const deleteAlert = async (alertId: string) => {
+    try {
+      await backendApi.deleteAlert(alertId);
+      setAlerts(prev => prev.filter(alert => alert.id !== alertId));
+    } catch (err) {
+      console.error('Error deleting alert:', err);
+    }
+  };
+
+  useEffect(() => {
+    fetchAlerts();
+
+    // Set up WebSocket for real-time alert updates
+    const unsubscribe = backendApi.subscribeToChannel('threat_detected', (data) => {
+      if (data.data) {
+        setAlerts(prev => [data.data, ...prev]);
+      }
+    });
+
+    // Poll every 30 seconds
+    const interval = setInterval(fetchAlerts, 30000);
+
+    return () => {
+      clearInterval(interval);
+      unsubscribe();
+    };
+  }, []);
 
   return {
     alerts,
     loading,
+    error,
     acknowledgeAlert,
     acknowledgeAll,
+    deleteAlert,
+    refresh: fetchAlerts
   };
 };
