@@ -145,6 +145,7 @@ try:
     app.include_router(threats.router, prefix="/api", tags=["threats"])
     app.include_router(scanning.router, prefix="/api", tags=["scanning"])
     app.include_router(auth.router, prefix="/api/auth", tags=["auth"])
+    app.include_router(auth_enhanced.router, prefix="/api/auth", tags=["auth-enhanced"])
     app.include_router(analytics.router, prefix="/api/analytics", tags=["analytics"])
     app.include_router(alerts.router, prefix="/api/alerts", tags=["alerts"])
     app.include_router(gmail.router, prefix="/api/gmail", tags=["gmail"])
