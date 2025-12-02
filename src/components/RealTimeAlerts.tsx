@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useSelector } from 'react-redux';
 import { AlertTriangle, CheckCircle, XCircle, Clock, Bell } from 'lucide-react';
 import { RootState } from '../store/store';
+import { backendApi } from '../lib/backendApi';
 
 interface Alert {
   id: string;
@@ -23,15 +24,10 @@ const RealTimeAlerts: React.FC = () => {
 
     const fetchAlerts = async () => {
       try {
-        const { data, error } = await supabase
-          .from('real_time_alerts')
-          .select('*')
-          .eq('user_id', user.id)
-          .order('created_at', { ascending: false })
-          .limit(10);
-
-        if (error) throw error;
-        setAlerts(data || []);
+        const response = await backendApi.getAlerts(false, 10);
+        if (response.data) {
+          setAlerts(response.data);
+        }
       } catch (error) {
         console.error('Error fetching alerts:', error);
       } finally {
@@ -41,45 +37,35 @@ const RealTimeAlerts: React.FC = () => {
 
     fetchAlerts();
 
-    // Subscribe to real-time updates
-    const subscription = supabase
-      .channel('real_time_alerts')
-      .on('postgres_changes', 
-        { 
-          event: '*', 
-          schema: 'public', 
-          table: 'real_time_alerts',
-          filter: `user_id=eq.${user.id}`
-        }, 
-        (payload) => {
-          if (payload.eventType === 'INSERT') {
-            setAlerts(prev => [payload.new as Alert, ...prev.slice(0, 9)]);
-          } else if (payload.eventType === 'UPDATE') {
-            setAlerts(prev => prev.map(alert => 
-              alert.id === payload.new.id ? payload.new as Alert : alert
-            ));
-          }
-        }
-      )
-      .subscribe();
+    // Connect to WebSocket for real-time updates
+    const ws = backendApi.connectWebSocket();
+    const unsubscribe = backendApi.subscribeToChannel('alert_created', (data) => {
+      if (data.type === 'alert_created') {
+        setAlerts(prev => [data.data, ...prev.slice(0, 9)]);
+      } else if (data.type === 'alert_updated') {
+        setAlerts(prev => prev.map(alert => 
+          alert.id === data.data.id ? data.data : alert
+        ));
+      }
+    });
+
+    // Refresh alerts every 30 seconds as fallback
+    const interval = setInterval(fetchAlerts, 30000);
 
     return () => {
-      subscription.unsubscribe();
+      unsubscribe();
+      clearInterval(interval);
     };
   }, [user]);
 
   const acknowledgeAlert = async (alertId: string) => {
     try {
-      const { error } = await supabase
-        .from('real_time_alerts')
-        .update({ acknowledged: true })
-        .eq('id', alertId);
-
-      if (error) throw error;
-
-      setAlerts(prev => prev.map(alert => 
-        alert.id === alertId ? { ...alert, acknowledged: true } : alert
-      ));
+      const response = await backendApi.acknowledgeAlert(alertId);
+      if (!response.error) {
+        setAlerts(prev => prev.map(alert => 
+          alert.id === alertId ? { ...alert, acknowledged: true } : alert
+        ));
+      }
     } catch (error) {
       console.error('Error acknowledging alert:', error);
     }

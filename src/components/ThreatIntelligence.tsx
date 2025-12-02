@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Shield, Globe, AlertTriangle, TrendingUp, Database, Zap } from 'lucide-react';
+import { backendApi } from '../lib/backendApi';
 
 interface ThreatData {
   id: string;
@@ -8,10 +9,12 @@ interface ThreatData {
   severity: 'low' | 'medium' | 'high' | 'critical';
   source: string;
   description: string;
-  indicators: string[];
+  indicators?: string[];
   timestamp: string;
-  affected_regions: string[];
-  mitigation: string;
+  affected_regions?: string[];
+  mitigation?: string;
+  country?: string;
+  blocked?: boolean;
 }
 
 const ThreatIntelligence: React.FC = () => {
@@ -22,44 +25,23 @@ const ThreatIntelligence: React.FC = () => {
   useEffect(() => {
     const fetchThreatIntelligence = async () => {
       try {
-        // Simulate threat intelligence data (in production, this would come from threat feeds)
-        const mockThreats: ThreatData[] = [
-          {
-            id: '1',
-            type: 'Phishing Campaign',
-            severity: 'high',
-            source: 'Global Threat Feed',
-            description: 'Large-scale phishing campaign targeting banking customers',
-            indicators: ['suspicious-bank-login.com', 'fake-security-alert.net'],
-            timestamp: new Date().toISOString(),
-            affected_regions: ['North America', 'Europe'],
-            mitigation: 'Block domains, educate users about banking phishing'
-          },
-          {
-            id: '2',
-            type: 'Malware Distribution',
-            severity: 'critical',
-            source: 'Security Vendor',
-            description: 'New ransomware variant spreading via email attachments',
-            indicators: ['invoice.pdf.exe', 'document_scan.zip'],
-            timestamp: new Date(Date.now() - 3600000).toISOString(),
-            affected_regions: ['Global'],
-            mitigation: 'Update antivirus signatures, block file extensions'
-          },
-          {
-            id: '3',
-            type: 'Domain Spoofing',
-            severity: 'medium',
-            source: 'Community Reports',
-            description: 'Typosquatting domains mimicking popular services',
-            indicators: ['g00gle.com', 'fac3book.com', 'amaz0n.com'],
-            timestamp: new Date(Date.now() - 7200000).toISOString(),
-            affected_regions: ['Asia Pacific'],
-            mitigation: 'DNS filtering, user awareness training'
-          }
-        ];
-
-        setThreats(mockThreats);
+        const response = await backendApi.getLiveThreats(20);
+        if (response.data) {
+          const formattedThreats = response.data.map((threat: any) => ({
+            id: threat.id,
+            type: threat.type || 'Unknown Threat',
+            severity: threat.severity || 'medium',
+            source: threat.source || threat.country || 'Global',
+            description: threat.description || 'Threat detected in the system',
+            indicators: [],
+            timestamp: threat.timestamp,
+            affected_regions: [threat.country || 'Global'],
+            mitigation: 'Monitor and block suspicious activity',
+            country: threat.country,
+            blocked: threat.blocked
+          }));
+          setThreats(formattedThreats);
+        }
       } catch (error) {
         console.error('Error fetching threat intelligence:', error);
       } finally {
@@ -69,24 +51,33 @@ const ThreatIntelligence: React.FC = () => {
 
     fetchThreatIntelligence();
 
-    // Subscribe to real-time threat updates
-    const channel = supabase
-      .channel('threat_intelligence')
-      .on(
-        'postgres_changes',
-        {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'real_time_alerts',
-        },
-        () => {
-          fetchThreatIntelligence();
-        }
-      )
-      .subscribe();
+    // Update every 30 seconds
+    const interval = setInterval(fetchThreatIntelligence, 30000);
+
+    // Subscribe to real-time threat updates via WebSocket
+    const ws = backendApi.connectWebSocket();
+    const unsubscribe = backendApi.subscribeToChannel('threat_detected', (data) => {
+      if (data.type === 'threat_detected' && data.data) {
+        const newThreat: ThreatData = {
+          id: data.data.id,
+          type: data.data.type || 'Unknown Threat',
+          severity: data.data.severity || 'medium',
+          source: data.data.source || data.data.country || 'Global',
+          description: data.data.description || 'Threat detected in the system',
+          indicators: [],
+          timestamp: data.data.timestamp,
+          affected_regions: [data.data.country || 'Global'],
+          mitigation: 'Monitor and block suspicious activity',
+          country: data.data.country,
+          blocked: data.data.blocked
+        };
+        setThreats(prev => [newThreat, ...prev.slice(0, 19)]);
+      }
+    });
 
     return () => {
-      supabase.removeChannel(channel);
+      clearInterval(interval);
+      unsubscribe();
     };
   }, []);
 
@@ -183,6 +174,11 @@ const ThreatIntelligence: React.FC = () => {
                   <span className="text-sm text-gray-500 dark:text-gray-400">
                     {threat.source}
                   </span>
+                  {threat.blocked && (
+                    <span className="px-2 py-1 bg-green-100 dark:bg-green-900/20 text-green-800 dark:text-green-200 text-xs rounded-full">
+                      Blocked
+                    </span>
+                  )}
                 </div>
                 <span className="text-xs text-gray-500 dark:text-gray-400">
                   {new Date(threat.timestamp).toLocaleString()}
@@ -197,39 +193,23 @@ const ThreatIntelligence: React.FC = () => {
                 {threat.description}
               </p>
 
-              {threat.indicators.length > 0 && (
-                <div className="mb-3">
-                  <h4 className="text-sm font-medium text-gray-900 dark:text-white mb-1">
-                    Indicators of Compromise:
-                  </h4>
-                  <div className="flex flex-wrap gap-1">
-                    {threat.indicators.map((indicator, i) => (
-                      <span
-                        key={i}
-                        className="px-2 py-1 bg-gray-100 dark:bg-gray-700 text-xs rounded font-mono"
-                      >
-                        {indicator}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
-
               <div className="flex items-center justify-between text-sm">
                 <div className="flex items-center space-x-2">
                   <Globe className="h-4 w-4 text-gray-500" />
                   <span className="text-gray-600 dark:text-gray-400">
-                    Affected: {threat.affected_regions.join(', ')}
+                    {threat.affected_regions?.join(', ') || 'Global'}
                   </span>
                 </div>
               </div>
 
-              <div className="mt-2 p-2 bg-blue-50 dark:bg-blue-900/20 rounded text-sm">
-                <strong className="text-blue-800 dark:text-blue-200">Mitigation:</strong>
-                <span className="text-blue-700 dark:text-blue-300 ml-1">
-                  {threat.mitigation}
-                </span>
-              </div>
+              {threat.mitigation && (
+                <div className="mt-2 p-2 bg-blue-50 dark:bg-blue-900/20 rounded text-sm">
+                  <strong className="text-blue-800 dark:text-blue-200">Mitigation:</strong>
+                  <span className="text-blue-700 dark:text-blue-300 ml-1">
+                    {threat.mitigation}
+                  </span>
+                </div>
+              )}
             </motion.div>
           ))
         )}
