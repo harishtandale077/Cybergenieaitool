@@ -169,6 +169,12 @@ async def init_db():
             database.phishing_reports.create_index("id", unique=True),
             database.phishing_reports.create_index("created_at"),
             database.phishing_reports.create_index("status"),
+            
+            # Password reset tokens collection
+            database.password_reset_tokens.create_index("token_hash", unique=True),
+            database.password_reset_tokens.create_index("user_id"),
+            database.password_reset_tokens.create_index("expires_at"),
+            database.password_reset_tokens.create_index("used"),
         ]
         
         # Execute all index operations
